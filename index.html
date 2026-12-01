@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lumen">
+<meta name="theme-color" content="#0b0b10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Lumen — Image to Audio</title>
+<style>
+:root{--bg:#0b0b10;--panel:#15151d;--line:#262633;--txt:#e8e6f0;--dim:#8d8aa0;--acc:#ffb347;--acc2:#7ad7ff;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 24px)}
+header{display:flex;align-items:baseline;gap:10px;margin:2px 2px 10px}
+h1{font-size:22px;margin:0;letter-spacing:.5px}
+h1 span{color:var(--acc)}
+header small{color:var(--dim)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px}
+#wrap{position:relative;border-radius:10px;overflow:hidden;background:#000;line-height:0}
+#wrap.drawing{touch-action:none;outline:2px solid var(--acc)}
+#work{width:100%;height:auto;display:block;image-rendering:auto}
+#overlay{position:absolute;inset:0;width:100%;height:100%}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+button,.btn{appearance:none;border:1px solid var(--line);background:#1f1f2a;color:var(--txt);border-radius:10px;padding:9px 12px;font:600 14px/1 inherit;font-family:inherit;cursor:pointer;flex:1 1 auto;text-align:center}
+button:active{transform:scale(.97)}
+button.on{background:var(--acc);color:#1a1200;border-color:var(--acc)}
+button.primary{background:var(--acc);color:#1a1200;border-color:var(--acc)}
+button.alt{background:#123040;border-color:#1e5670;color:var(--acc2)}
+button:disabled{opacity:.4}
+input[type=file]{display:none}
+.tabs{display:flex;gap:6px}
+.tabs button{padding:11px 6px}
+.ctl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;margin:9px 2px}
+.ctl label{color:var(--dim);font-size:13px}
+.ctl .v{font:600 13px ui-monospace,Menlo,monospace;color:var(--acc2)}
+.ctl input[type=range],.ctl select{grid-column:1/3;width:100%}
+input[type=range]{-webkit-appearance:none;appearance:none;height:28px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--line);border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--acc);margin-top:-9px}
+select{background:#1f1f2a;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:14px inherit;font-family:inherit}
+.tog{display:flex;justify-content:space-between;align-items:center;margin:10px 2px}
+.tog label{color:var(--dim);font-size:13px}
+.tog input{width:22px;height:22px;accent-color:var(--acc)}
+.sec{font:700 11px inherit;font-family:inherit;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);margin:2px 2px 0}
+#bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:8px}
+#bar i{display:block;height:100%;width:0;background:var(--acc2);transition:width .1s}
+#status{color:var(--dim);font-size:12px;margin-top:6px;min-height:16px}
+.hide{display:none!important}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.hint{color:var(--dim);font-size:12px;margin:6px 2px 0}
+</style>
+</head>
+<body>
+<header><h1>Lu<span>men</span></h1><small>image → audio</small></header>
+
+<div class="card">
+  <div id="wrap"><canvas id="work"></canvas><canvas id="overlay"></canvas></div>
+  <div class="row">
+    <label class="btn" for="fileIn">Photo / File</label>
+    <label class="btn" for="camIn">Camera</label>
+    <button id="blankBtn">Blank</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+  <div class="row">
+    <button id="drawBtn">✎ Draw</button>
+    <select id="brushCol" style="flex:1"><option value="#ffffff">White</option><option value="#808080">Grey</option><option value="#000000">Black (erase)</option><option value="#ff3030">Red (L)</option><option value="#3060ff">Blue (R)</option></select>
+    <input id="brushSize" type="range" min="2" max="80" value="12" style="flex:2;min-width:90px">
+  </div>
+  <input id="fileIn" type="file" accept="image/*">
+  <input id="camIn" type="file" accept="image/*" capture="environment">
+</div>
+
+<div class="card">
+  <div class="tabs">
+    <button data-mode="spectral" class="on">Spectral</button>
+    <button data-mode="wavetable">Wavetable</button>
+    <button data-mode="raw">Raw Scan</button>
+  </div>
+  <p class="hint" id="modeHint"></p>
+  <div id="p-spectral"></div>
+  <div id="p-wavetable" class="hide"></div>
+  <div id="p-raw" class="hide"></div>
+  <div class="sec" style="margin-top:12px">Image tone</div>
+  <div id="p-common"></div>
+</div>
+
+<div class="card">
+  <div class="row" style="margin-top:0">
+    <button id="playBtn" class="primary">▶ Play</button>
+    <button id="saveBtn">Save WAV</button>
+    <button id="saveWtBtn" class="alt hide">Save Wavetable</button>
+  </div>
+  <div id="bar"><i></i></div>
+  <div id="status">Loading…</div>
+</div>
+
+<audio id="audio" playsinline preload="auto"></audio>
+
+<script id="worker-src" type="text/plain">
+const SR = 44100;
+let lastProg = 0;
+function prog(x){ const now = Date.now(); if (now - lastProg > 80) { lastProg = now; postMessage({progress:x}); } }
+function lum(d,i){ return (0.2126*d[i] + 0.7152*d[i+1] + 0.0722*d[i+2]) / 255; }
+function shape(v,p){
+  if (p.invert) v = 1 - v;
+  if (p.floor > 0) v = v <= p.floor ? 0 : (v - p.floor) / (1 - p.floor);
+  return p.gamma === 1 ? v : Math.pow(v, p.gamma);
+}
+function rng(seed){ let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function finish(chs, fadeMs){
+  let peak = 0;
+  for (const c of chs) for (let i = 0; i < c.length; i++) { const a = Math.abs(c[i]); if (a > peak) peak = a; }
+  const g = peak > 1e-9 ? 0.891 / peak : 0; // -1 dBFS
+  const n = chs[0].length, f = Math.min(Math.floor(SR * fadeMs / 1000), n >> 1);
+  for (const c of chs) {
+    for (let i = 0; i < n; i++) c[i] *= g;
+    for (let i = 0; i < f; i++) { const k = i / f; c[i] *= k; c[n-1-i] *= k; }
+  }
+  return peak;
+}
+const SCALES = { chromatic:[0,1,2,3,4,5,6,7,8,9,10,11], major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10],
+  pentatonic:[0,3,5,7,10], wholetone:[0,2,4,6,8,10], phrygian:[0,1,3,5,7,8,10], fifths:[0,7] };
+
+function spectral(p, img){
+  const C = img.w, R = img.h, d = img.data;
+  const N = Math.max(2, Math.round(p.dur * SR));
+  const lo = p.lo, hi = Math.max(p.hi, p.lo * 1.01);
+  const quant = !(p.scale === 'log' || p.scale === 'linear');
+  const set = quant ? SCALES[p.scale] : null;
+  const groups = new Map();
+  for (let r = 0; r < R; r++) {
+    const t = R > 1 ? 1 - r / (R - 1) : 0.5;
+    let f = p.scale === 'linear' ? lo + (hi - lo) * t : lo * Math.pow(hi / lo, t);
+    let key = r;
+    if (quant) {
+      const m = Math.round(69 + 12 * Math.log2(f / 440));
+      let best = m;
+      for (let k = 0; k < 12; k++) {
+        if (set.includes((((m - k - p.root) % 12) + 12) % 12)) { best = m - k; break; }
+        if (set.includes((((m + k - p.root) % 12) + 12) % 12)) { best = m + k; break; }
+      }
+      key = best; f = 440 * Math.pow(2, (best - 69) / 12);
+    }
+    if (f >= SR * 0.48 || f < 10) continue;
+    let g = groups.get(key);
+    if (!g) { g = { f, rows: [] }; groups.set(key, g); }
+    g.rows.push(r);
+  }
+  const rand = rng(1234567);
+  const oscs = [];
+  for (const g of groups.values()) {
+    const aL = new Float32Array(C), aR = new Float32Array(C);
+    const pan = rand() * 2 - 1, pa = (pan + 1) * Math.PI / 4, gL = Math.cos(pa), gR = Math.sin(pa);
+    let any = false;
+    for (let c = 0; c < C; c++) {
+      const cx = p.reverse ? C - 1 - c : c;
+      let L = 0, Rr = 0;
+      for (const r of g.rows) {
+        const i = (r * C + cx) * 4;
+        if (p.stereo === 'rgb') {
+          const vr = shape(d[i]/255, p), vg = shape(d[i+1]/255, p), vb = shape(d[i+2]/255, p);
+          const l = 0.85*vr + 0.5*vg, rr = 0.85*vb + 0.5*vg;
+          if (l > L) L = l; if (rr > Rr) Rr = rr;
+        } else {
+          const v = shape(lum(d, i), p);
+          if (v > L) L = v;
+        }
+      }
+      if (p.stereo === 'mono') Rr = L;
+      else if (p.stereo === 'spread') { Rr = L * gR; L = L * gL; }
+      aL[c] = L; aR[c] = Rr; if (L > 0 || Rr > 0) any = true;
+    }
+    if (any) oscs.push({ f: g.f, aL, aR });
+  }
+  const TS = 8192, table = new Float32Array(TS);
+  for (let i = 0; i < TS; i++) table[i] = Math.sin(2 * Math.PI * i / TS);
+  const outL = new Float32Array(N), outR = new Float32Array(N);
+  const B = 64, nB = Math.ceil(N / B);
+  const ci = new Int32Array(nB + 1), cf = new Float32Array(nB + 1);
+  for (let b = 0; b <= nB; b++) { const pos = Math.min(b * B, N - 1) / (N - 1) * (C - 1); ci[b] = Math.floor(pos); cf[b] = pos - ci[b]; }
+  const at = (a, b) => { const i = ci[b], j = i + 1 < C ? i + 1 : i; return a[i] + (a[j] - a[i]) * cf[b]; };
+  for (let o = 0; o < oscs.length; o++) {
+    const { aL, aR } = oscs[o];
+    let f = oscs[o].f;
+    if (p.detune > 0) f *= Math.pow(2, ((rand() * 2 - 1) * p.detune) / 1200);
+    const inc = f / SR * TS;
+    let ph = rand() * TS;
+    let l0 = at(aL, 0), r0 = at(aR, 0);
+    for (let b = 0; b < nB; b++) {
+      const l1 = at(aL, b + 1), r1 = at(aR, b + 1);
+      const s0 = b * B, s1 = Math.min(s0 + B, N);
+      if (l0 === 0 && l1 === 0 && r0 === 0 && r1 === 0) {
+        ph = (ph + inc * (s1 - s0)) % TS;
+      } else {
+        const dl = (l1 - l0) / B, dr = (r1 - r0) / B;
+        let al = l0, ar = r0;
+        for (let s = s0; s < s1; s++) {
+          const v = table[ph | 0];
+          outL[s] += v * al; outR[s] += v * ar;
+          al += dl; ar += dr; ph += inc; if (ph >= TS) ph -= TS;
+        }
+      }
+      l0 = l1; r0 = r1;
+    }
+    prog((o + 1) / oscs.length);
+  }
+  finish([outL, outR], 8);
+  return { channels: [outL, outR], info: oscs.length + ' partials' };
+}
+
+function wavetable(p, img){
+  const W = img.w, F = img.h, d = img.data;
+  const frames = new Float32Array(F * W);
+  const tmp = new Float32Array(W), pre = new Float64Array(W * 3 + 1);
+  const k = Math.round(p.smooth);
+  for (let f = 0; f < F; f++) {
+    for (let x = 0; x < W; x++) tmp[x] = shape(lum(d, (f * W + x) * 4), p) * 2 - 1;
+    if (k > 0) { // circular moving average
+      pre[0] = 0;
+      for (let i = 0; i < W * 3; i++) pre[i + 1] = pre[i] + tmp[i % W];
+      for (let x = 0; x < W; x++) { const a = W + x - k, b = W + x + k + 1; frames[f * W + x] = (pre[b] - pre[a]) / (2 * k + 1); }
+    } else frames.set(tmp, f * W);
+    let mean = 0; for (let x = 0; x < W; x++) mean += frames[f * W + x]; mean /= W;
+    let pk = 0; for (let x = 0; x < W; x++) { const v = frames[f * W + x] -= mean; if (Math.abs(v) > pk) pk = Math.abs(v); }
+    if (pk > 1e-6) for (let x = 0; x < W; x++) frames[f * W + x] /= pk;
+  }
+  const N = Math.round(p.pdur * SR), out = new Float32Array(N);
+  const freq = 440 * Math.pow(2, (p.note - 69) / 12), inc = freq / SR * W;
+  let ph = 0;
+  for (let s = 0; s < N; s++) {
+    const fp = F > 1 ? s / (N - 1) * (F - 1) : 0, f0 = Math.floor(fp), ff = fp - f0, f1 = f0 + 1 < F ? f0 + 1 : f0;
+    const i0 = ph | 0, i1 = i0 + 1 < W ? i0 + 1 : 0, fr = ph - i0;
+    const A = frames[f0 * W + i0] + (frames[f0 * W + i1] - frames[f0 * W + i0]) * fr;
+    const Bv = frames[f1 * W + i0] + (frames[f1 * W + i1] - frames[f1 * W + i0]) * fr;
+    out[s] = A + (Bv - A) * ff;
+    ph += inc; if (ph >= W) ph -= W;
+    if ((s & 16383) === 0) prog(s / N);
+  }
+  finish([out], 10);
+  return { channels: [out, out.slice()], table: frames, info: F + ' frames × ' + W };
+}
+
+function order(w, h, kind){
+  const o = new Uint32Array(w * h); let n = 0;
+  if (kind === 'columns') { for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) o[n++] = y * w + x; }
+  else if (kind === 'serpentine') { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o[n++] = y * w + (y & 1 ? w - 1 - x : x); }
+  else if (kind === 'spiral') {
+    let t = 0, b = h - 1, l = 0, r = w - 1;
+    while (t <= b && l <= r) {
+      for (let x = l; x <= r; x++) o[n++] = t * w + x; t++;
+      for (let y = t; y <= b; y++) o[n++] = y * w + r; r--;
+      if (t <= b) { for (let x = r; x >= l; x--) o[n++] = b * w + x; b--; }
+      if (l <= r) { for (let y = b; y >= t; y--) o[n++] = y * w + l; l++; }
+    }
+  } else { for (let i = 0; i < w * h; i++) o[i] = i; }
+  return o;
+}
+
+function raw(p, img){
+  const { w, h, data: d } = img;
+  const ord = order(w, h, p.order), P = ord.length;
+  let chs;
+  if (p.chan === 'rgb') {
+    const a = new Float32Array(P * 3);
+    for (let i = 0; i < P; i++) { const j = ord[i] * 4; for (let c = 0; c < 3; c++) a[i*3+c] = shape(d[j+c]/255, p) * 2 - 1; }
+    chs = [a];
+  } else if (p.chan === 'stereo') {
+    const L = new Float32Array(P), R = new Float32Array(P);
+    for (let i = 0; i < P; i++) { const j = ord[i] * 4; L[i] = shape(d[j]/255, p) * 2 - 1; R[i] = shape(d[j+2]/255, p) * 2 - 1; }
+    chs = [L, R];
+  } else {
+    const a = new Float32Array(P);
+    for (let i = 0; i < P; i++) a[i] = shape(lum(d, ord[i] * 4), p) * 2 - 1;
+    chs = [a];
+  }
+  prog(0.4);
+  const ratio = p.rate / SR, M = Math.max(2, Math.floor(chs[0].length / ratio));
+  const out = chs.map(src => {
+    let x1 = 0, y1 = 0; // DC blocker
+    for (let i = 0; i < src.length; i++) { const y = src[i] - x1 + 0.995 * y1; x1 = src[i]; y1 = y; src[i] = y; }
+    const o = new Float32Array(M), last = src.length - 1;
+    for (let i = 0; i < M; i++) { const pos = i * ratio, a = Math.floor(pos), b = a < last ? a + 1 : last, f = pos - a; o[i] = src[a] + (src[b] - src[a]) * f; }
+    return o;
+  });
+  if (out.length === 1) out.push(out[0].slice());
+  finish(out, 5);
+  return { channels: out, info: w + '×' + h + ' px' };
+}
+
+onmessage = e => {
+  const { id, mode, p, img } = e.data;
+  try {
+    const r = mode === 'spectral' ? spectral(p, img) : mode === 'wavetable' ? wavetable(p, img) : raw(p, img);
+    const tr = r.channels.map(c => c.buffer); if (r.table) tr.push(r.table.buffer);
+    postMessage({ id, mode, ...r }, tr);
+  } catch (err) { postMessage({ id, error: String(err && err.message || err) }); }
+};
+</script>
+
+<script>
+const SR = 44100;
+const $ = id => document.getElementById(id);
+const work = $('work'), wctx = work.getContext('2d', { willReadFrequently: true });
+const overlay = $('overlay'), octx = overlay.getContext('2d');
+const audio = $('audio');
+let source = null, mode = 'spectral', result = null, lastParams = null;
+
+/* ---------- controls ---------- */
+const NOTE = n => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][n % 12] + (Math.floor(n / 12) - 1);
+const hz = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 1 : 2) + ' kHz' : Math.round(v) + ' Hz';
+const SPEC = {
+  spectral: [
+    { id: 'dur', label: 'Length', min: 1, max: 60, step: 0.5, val: 8, fmt: v => v + ' s' },
+    { id: 'lo', label: 'Lowest pitch (bottom)', min: 20, max: 2000, log: true, val: 45, fmt: hz },
+    { id: 'hi', label: 'Highest pitch (top)', min: 200, max: 20000, log: true, val: 9000, fmt: hz },
+    { id: 'scale', label: 'Pitch map', type: 'select', val: 'log', options: [['log','Log (musical, smooth)'],['linear','Linear (MetaSynth / Aphex)'],['chromatic','Snap: chromatic'],['major','Snap: major'],['minor','Snap: minor'],['pentatonic','Snap: minor pentatonic'],['phrygian','Snap: phrygian'],['wholetone','Snap: whole tone'],['fifths','Snap: roots + fifths']] },
+    { id: 'root', label: 'Scale root', type: 'select', val: '0', options: [...Array(12)].map((_, i) => [String(i), NOTE(i + 12).replace('0', '')]) },
+    { id: 'rows', label: 'Partials (image rows)', type: 'select', val: '256', options: [['64','64 — clean'],['128','128'],['256','256'],['384','384'],['512','512 — dense']] },
+    { id: 'detune', label: 'Drift / detune', min: 0, max: 50, step: 1, val: 0, fmt: v => v + ' ct' },
+    { id: 'stereo', label: 'Stereo', type: 'select', val: 'mono', options: [['mono','Mono (brightness)'],['rgb','Colour: red → L, blue → R'],['spread','Spread partials across field']] },
+    { id: 'reverse', label: 'Play right → left', type: 'toggle', val: false },
+  ],
+  wavetable: [
+    { id: 'frames', label: 'Frames', type: 'select', val: '64', options: [['16','16'],['32','32'],['64','64'],['128','128'],['256','256']] },
+    { id: 'orient', label: 'Read waveforms from', type: 'select', val: 'rows', options: [['rows','Rows (sweep top → bottom)'],['cols','Columns (sweep left → right)']] },
+    { id: 'smooth', label: 'Smoothing (less buzz/alias)', min: 0, max: 64, step: 1, val: 6, fmt: v => v },
+    { id: 'note', label: 'Preview note', min: 24, max: 84, step: 1, val: 48, fmt: NOTE },
+    { id: 'pdur', label: 'Preview sweep length', min: 1, max: 30, step: 0.5, val: 6, fmt: v => v + ' s' },
+  ],
+  raw: [
+    { id: 'res', label: 'Resolution (longest side)', type: 'select', val: '256', options: [['64','64 px'],['128','128 px'],['256','256 px'],['512','512 px'],['1024','1024 px']] },
+    { id: 'order', label: 'Scan order', type: 'select', val: 'rows', options: [['rows','Rows (TV raster)'],['serpentine','Serpentine'],['columns','Columns'],['spiral','Spiral in']] },
+    { id: 'chan', label: 'Channels', type: 'select', val: 'luma', options: [['luma','Brightness (mono)'],['rgb','R,G,B interleaved (harsh)'],['stereo','Red → L, Blue → R']] },
+    { id: 'rate', label: 'Pixel rate', min: 500, max: 48000, log: true, val: 8000, fmt: v => Math.round(v) + ' px/s' },
+  ],
+  common: [
+    { id: 'gamma', label: 'Contrast (gamma)', min: 0.25, max: 4, step: 0.05, val: 1.6, fmt: v => v.toFixed(2) },
+    { id: 'floor', label: 'Noise floor (ignore dark)', min: 0, max: 0.9, step: 0.01, val: 0.1, fmt: v => Math.round(v * 100) + '%' },
+    { id: 'invert', label: 'Invert (dark = loud)', type: 'toggle', val: false },
+  ],
+};
+const HINTS = {
+  spectral: 'Image is a spectrogram: left→right is time, bottom→top is pitch, brightness is loudness.',
+  wavetable: 'Each row (or column) becomes one waveform. Save Wavetable gives 2048-sample frames for Vital / Serum / Alchemy.',
+  raw: 'Pixels are read straight out as samples — glitchy, noisy databending.',
+};
+const ctl = {};
+function build(group, el){
+  for (const s of SPEC[group]) {
+    let input;
+    const box = document.createElement('div');
+    if (s.type === 'toggle') {
+      box.className = 'tog';
+      box.innerHTML = `<label for="c_${s.id}">${s.label}</label>`;
+      input = document.createElement('input'); input.type = 'checkbox'; input.id = 'c_' + s.id; input.checked = s.val;
+      box.appendChild(input);
+      ctl[s.id] = () => input.checked;
+    } else if (s.type === 'select') {
+      box.className = 'ctl';
+      box.innerHTML = `<label for="c_${s.id}">${s.label}</label><span></span>`;
+      input = document.createElement('select'); input.id = 'c_' + s.id;
+      for (const [v, t] of s.options) { const o = document.createElement('option'); o.value = v; o.textContent = t; input.appendChild(o); }
+      input.value = s.val; box.appendChild(input);
+      ctl[s.id] = () => /^\d+$/.test(input.value) ? +input.value : input.value;
+    } else {
+      box.className = 'ctl';
+      box.innerHTML = `<label for="c_${s.id}">${s.label}</label><span class="v"></span>`;
+      input = document.createElement('input'); input.type = 'range'; input.id = 'c_' + s.id;
+      const vEl = box.querySelector('.v');
+      if (s.log) {
+        input.min = 0; input.max = 1000; input.step = 1;
+        input.value = Math.round(1000 * Math.log(s.val / s.min) / Math.log(s.max / s.min));
+        ctl[s.id] = () => s.min * Math.pow(s.max / s.min, input.value / 1000);
+      } else {
+        input.min = s.min; input.max = s.max; input.step = s.step; input.value = s.val;
+        ctl[s.id] = () => +input.value;
+      }
+      const show = () => vEl.textContent = s.fmt(ctl[s.id]());
+      input.addEventListener('input', show); show();
+      box.appendChild(input);
+    }
+    input.addEventListener(s.type ? 'change' : 'input', schedule);
+    el.appendChild(box);
+  }
+}
+build('spectral', $('p-spectral')); build('wavetable', $('p-wavetable')); build('raw', $('p-raw')); build('common', $('p-common'));
+function params(){ const p = {}; for (const g of [mode, 'common']) for (const s of SPEC[g]) p[s.id] = ctl[s.id](); return p; }
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  for (const m of ['spectral', 'wavetable', 'raw']) $('p-' + m).classList.toggle('hide', m !== mode);
+  $('saveWtBtn').classList.toggle('hide', mode !== 'wavetable');
+  $('modeHint').textContent = HINTS[mode];
+  schedule(0);
+});
+$('modeHint').textContent = HINTS[mode];
+
+/* ---------- image ---------- */
+function setCanvasSize(w, h){ work.width = w; work.height = h; overlay.width = w; overlay.height = h; }
+function snapshot(){ source = document.createElement('canvas'); source.width = work.width; source.height = work.height; source.getContext('2d').drawImage(work, 0, 0); }
+function loadFile(file){
+  if (!file) return;
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const s = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+    setCanvasSize(Math.max(8, Math.round(img.naturalWidth * s)), Math.max(8, Math.round(img.naturalHeight * s)));
+    wctx.drawImage(img, 0, 0, work.width, work.height);
+    URL.revokeObjectURL(url); snapshot(); schedule(0);
+  };
+  img.onerror = () => status('Could not open that image.');
+  img.src = url;
+}
+$('fileIn').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+$('camIn').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+$('blankBtn').onclick = () => { setCanvasSize(1024, 512); wctx.fillStyle = '#000'; wctx.fillRect(0, 0, 1024, 512); snapshot(); setDraw(true); schedule(0); };
+$('resetBtn').onclick = () => { if (!source) return; setCanvasSize(source.width, source.height); wctx.drawImage(source, 0, 0); schedule(0); };
+
+function demoImage(){
+  setCanvasSize(1024, 512);
+  const c = wctx; c.fillStyle = '#000'; c.fillRect(0, 0, 1024, 512);
+  c.lineCap = 'round';
+  const curve = (fn, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (let x = 0; x <= 1024; x += 4) { const y = fn(x); x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); };
+  for (let i = 0; i < 5; i++) curve(x => 420 - i * 55 + Math.sin(x / 90 + i) * 12, `rgba(255,${180 + i * 15},120,${0.9 - i * 0.12})`, 4);
+  curve(x => 500 - x * 0.45, '#9fd8ff', 3);
+  curve(x => 60 + x * 0.3, '#ff7070', 2);
+  for (let i = 0; i < 40; i++) { c.fillStyle = `hsl(${i * 37},80%,70%)`; c.beginPath(); c.arc(30 + i * 25, 120 + ((i * 97) % 220), 3 + (i % 4), 0, 7); c.fill(); }
+  const g = c.createLinearGradient(780, 0, 1024, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0.35)');
+  c.fillStyle = g; c.fillRect(780, 0, 244, 512);
+  snapshot();
+}
+
+/* ---------- drawing ---------- */
+let drawing = false, drawOn = false, lastPt = null;
+function setDraw(v){ drawOn = v; $('drawBtn').classList.toggle('on', v); $('wrap').classList.toggle('drawing', v); }
+$('drawBtn').onclick = () => setDraw(!drawOn);
+function pt(e){ const r = overlay.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * work.width, (e.clientY - r.top) / r.height * work.height]; }
+function stroke(a, b){
+  const sz = +$('brushSize').value * work.width / 1024;
+  wctx.strokeStyle = $('brushCol').value; wctx.lineWidth = sz; wctx.lineCap = 'round';
+  wctx.beginPath(); wctx.moveTo(a[0], a[1]); wctx.lineTo(b[0], b[1]); wctx.stroke();
+}
+overlay.addEventListener('pointerdown', e => { if (!drawOn) return; e.preventDefault(); drawing = true; overlay.setPointerCapture(e.pointerId); lastPt = pt(e); stroke(lastPt, lastPt); });
+overlay.addEventListener('pointermove', e => { if (!drawing) return; e.preventDefault(); const p = pt(e); stroke(lastPt, p); lastPt = p; });
+const endDraw = () => { if (drawing) { drawing = false; schedule(); } };
+overlay.addEventListener('pointerup', endDraw); overlay.addEventListener('pointercancel', endDraw);
+
+/* ---------- rendering ---------- */
+const wsrc = document.getElementById('worker-src').textContent;
+const wurl = URL.createObjectURL(new Blob([wsrc], { type: 'text/javascript' }));
+let worker = null, busy = false, jobId = 0, timer = null;
+function newWorker(){
+  const w = new Worker(wurl);
+  w.onmessage = e => {
+    const m = e.data;
+    if (m.progress !== undefined) { $('bar').firstElementChild.style.width = (m.progress * 100).toFixed(1) + '%'; return; }
+    if (m.id !== jobId) return;
+    busy = false;
+    $('bar').firstElementChild.style.width = '100%';
+    if (m.error) { status('Error: ' + m.error); return; }
+    onResult(m);
+  };
+  return w;
+}
+function schedule(ms){ clearTimeout(timer); timer = setTimeout(render, ms === undefined || typeof ms !== 'number' ? 350 : ms); }
+function scaled(w, h, rotate){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  if (rotate) { x.translate(w, 0); x.rotate(Math.PI / 2); x.drawImage(work, 0, 0, h, w); }
+  else x.drawImage(work, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h);
+  return { w, h, data: d.data };
+}
+function render(){
+  stop();
+  const p = params(); lastParams = { mode, p };
+  let img;
+  if (mode === 'spectral') img = scaled(Math.min(work.width, 1024), p.rows, false);
+  else if (mode === 'wavetable') img = scaled(2048, p.frames, p.orient === 'cols');
+  else { const s = p.res / Math.max(work.width, work.height); img = scaled(Math.max(2, Math.round(work.width * s)), Math.max(2, Math.round(work.height * s)), false); }
+  if (busy && worker) { worker.terminate(); worker = null; }
+  if (!worker) worker = newWorker();
+  busy = true; jobId++;
+  $('bar').firstElementChild.style.width = '0%';
+  status('Rendering…');
+  worker.postMessage({ id: jobId, mode, p, img }, [img.data.buffer]);
+}
+function onResult(m){
+  result = m;
+  const secs = m.channels[0].length / SR;
+  if (audio.src) URL.revokeObjectURL(audio.src);
+  audio.src = URL.createObjectURL(wavBlob(m.channels, SR, 16));
+  status(`${secs.toFixed(1)} s · ${m.info} · ready`);
+  drawOverlay(0);
+}
+function status(t){ $('status').textContent = t; }
+
+/* ---------- playback + playhead ---------- */
+let raf = 0;
+$('playBtn').onclick = () => {
+  if (!result) return;
+  if (!audio.paused) { stop(); return; }
+  audio.currentTime = 0;
+  audio.play().then(() => { $('playBtn').textContent = '■ Stop'; tick(); }).catch(e => status('Playback blocked: ' + e.message));
+};
+audio.onended = () => stop();
+function stop(){ if (!audio.paused) audio.pause(); $('playBtn').textContent = '▶ Play'; cancelAnimationFrame(raf); drawOverlay(-1); }
+function tick(){ const d = audio.duration || 1; drawOverlay(audio.currentTime / d); raf = requestAnimationFrame(tick); }
+function drawOverlay(t){
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+  if (t < 0 || !lastParams) return;
+  const W = overlay.width, H = overlay.height, p = lastParams.p, m = lastParams.mode;
+  octx.strokeStyle = 'rgba(122,215,255,.95)'; octx.lineWidth = Math.max(2, W / 300);
+  octx.beginPath();
+  if (m === 'spectral') { const x = (p.reverse ? 1 - t : t) * W; octx.moveTo(x, 0); octx.lineTo(x, H); }
+  else if (m === 'wavetable') { if (p.orient === 'cols') { octx.moveTo(t * W, 0); octx.lineTo(t * W, H); } else { octx.moveTo(0, t * H); octx.lineTo(W, t * H); } }
+  else if (p.order === 'columns') { octx.moveTo(t * W, 0); octx.lineTo(t * W, H); }
+  else if (p.order !== 'spiral') { octx.moveTo(0, t * H); octx.lineTo(W, t * H); }
+  octx.stroke();
+}
+
+/* ---------- WAV export ---------- */
+function wavBlob(chs, sr, bits){
+  const nC = chs.length, n = chs[0].length, bps = bits / 8, size = n * nC * bps;
+  const buf = new ArrayBuffer(44 + size), v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + size, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, nC, true); v.setUint32(24, sr, true);
+  v.setUint32(28, sr * nC * bps, true); v.setUint16(32, nC * bps, true); v.setUint16(34, bits, true);
+  str(36, 'data'); v.setUint32(40, size, true);
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < nC; c++) {
+    const s = Math.max(-1, Math.min(1, chs[c][i]));
+    if (bits === 16) { v.setInt16(o, Math.round(s * 32767), true); o += 2; }
+    else { const x = Math.round(s * 8388607); v.setUint8(o, x & 255); v.setUint8(o + 1, (x >> 8) & 255); v.setUint8(o + 2, (x >> 16) & 255); o += 3; }
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+async function deliver(blob, name){
+  const file = new File([blob], name, { type: 'audio/wav' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+$('saveBtn').onclick = () => { if (result) deliver(wavBlob(result.channels, SR, 24), `lumen-${result.mode}-${stamp()}.wav`); };
+$('saveWtBtn').onclick = () => { if (result && result.table) deliver(wavBlob([result.table], SR, 24), `lumen-wavetable-${result.table.length / 2048}f-${stamp()}.wav`); };
+
+/* ---------- start ---------- */
+demoImage();
+schedule(0);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
